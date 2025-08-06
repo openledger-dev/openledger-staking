@@ -53,6 +53,8 @@ contract Staking is EIP712, OwnableRoles {
     mapping(uint256 => bytes) public stakeCommitments;
     /// @notice Counter for generating unique stake IDs
     uint256 public nextStakeId;
+    /// @notice the commitStake is active
+    bool public active = true;
 
     /// @notice Mapping of stake ID to unstake requests
     mapping(uint256 => UnstakeRequest) public unstakeRequests;
@@ -70,6 +72,7 @@ contract Staking is EIP712, OwnableRoles {
     event ConfigSet(uint256 indexed configId);
     event ConfigCreated(uint256 indexed configId);
     event CommitStake(uint256 indexed stakingId, bytes commitment);
+    event ActiveToggled(bool newState);
 
     error InactiveConfigOrInvalidSender();
     error StakeNotFound();
@@ -84,6 +87,7 @@ contract Staking is EIP712, OwnableRoles {
     error InvalidCommitment();
     error SignatureReplayed();
     error ArithmeticOverflow();
+    error NotActive();
 
     uint256 public constant TRUSTED_BANK = _ROLE_0;
 
@@ -99,6 +103,12 @@ contract Staking is EIP712, OwnableRoles {
         if (_amount == 0) {
             revert ZeroAmount();
         }
+        _;
+    }
+
+    /// @notice Modifier to check if the commitStake is active
+    modifier whenActive() {
+        if (!active) revert NotActive();
         _;
     }
 
@@ -135,6 +145,13 @@ contract Staking is EIP712, OwnableRoles {
         }
         configs[_configId] = _config;
         emit ConfigSet(_configId);
+    }
+
+
+    /// @notice Toggle the active state
+    function toggleActive() external onlyOwner {
+        active = !active;
+        emit ActiveToggled(active);
     }
 
     /*´:°•.°+.*•´.*:˚.°*.˚•´.°:°•.°•.*•´.*:˚.°*.˚•´.°:°•.°+.*•´.*:*/
@@ -190,7 +207,7 @@ contract Staking is EIP712, OwnableRoles {
         emit Staked(currentStakeId_, _onBehalfOf, _amount);
     }
 
-    function commitStake(bytes calldata _permit) external {
+    function commitStake(bytes calldata _permit) external whenActive {
         bytes32 digest = keccak256(_permit);
         if (replayGuard[digest]) {
             revert SignatureReplayed();
